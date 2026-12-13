@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hisab AI V2</title><meta name="theme-color" content="#0d0f12">
+<style>
+:root{--bg:#0d0f12;--c:#161a20;--c2:#1f252d;--ln:#2a313b;--ink:#eceff4;--m:#8a93a3;--br:#d9b45a;--ok:#5fd3b0;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;padding:14px}
+h1{font-size:15px;font-weight:600;color:var(--m);margin-bottom:6px}h2{font-size:15px;margin:18px 0 8px}
+.m{color:var(--m);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.br{color:var(--br)}
+.big{font-size:42px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+.card{background:var(--c);border-radius:14px;padding:14px;margin:10px 0}
+.warn{border-left:3px solid var(--br)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g2 .card{margin:0}
+.bar{position:relative;height:14px;background:var(--c2);border-radius:7px;margin:14px 0 6px;overflow:visible}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:7px}
+.bar b{position:absolute;top:-5px;width:2px;height:24px;background:var(--br)}
+.days{display:flex;align-items:flex-end;gap:2px;height:80px}.days i{flex:1;background:var(--ok);border-radius:2px 2px 0 0;min-height:2px}.days i.n{background:var(--bad)}
+input,select{font:inherit;color:var(--ink);background:var(--c2);border:1px solid var(--ln);border-radius:10px;padding:11px 12px;width:100%;margin:4px 0}
+button{font:inherit;color:var(--ink);background:var(--c2);border:0;border-radius:10px;padding:11px 14px;min-height:44px}
+button.p{background:var(--br);color:#1a1405;font-weight:700;width:100%;margin-top:8px}
+button.x{background:none;color:var(--m);padding:4px 10px;min-height:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--c);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;color:var(--m);min-height:58px}nav button.on{color:var(--br);font-weight:700}
+.t{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--br);color:#1a1405;padding:8px 16px;border-radius:20px;font-weight:600;z-index:9}
+</style></head><body><main id="v"></main><nav id="n"></nav>
+<script>
+const K="hisab-v2",$=s=>document.querySelector(s),
+fmt=n=>(n<0?"−":"")+"Rs "+Math.round(Math.abs(n)).toLocaleString("en-IN"),
+esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let db,last=0,tab="goal",MC=[];
+const uid=()=>{let i=Date.now();if(i<=last)i=last+1;return last=i};
+function load(){let r=null;try{r=JSON.parse(localStorage.getItem(K))}catch(e){}
+db=Object.assign({v:2,sales:[],pays:[],costs:{},exp:[],car:[],trash:[],audit:[],target:100000,carTarget:0,reserve:0},r||{});
+[...db.sales,...db.pays,...db.exp,...db.car].forEach(x=>{if(x.id>last)last=x.id})}
+function save(){try{localStorage.setItem(K,JSON.stringify(db))}catch(e){alert("Could not save on this phone. Download a backup now.")}}
+function toast(m){const e=document.createElement("div");e.className="t";e.textContent=m;document.body.appendChild(e);setTimeout(()=>e.remove(),2300)}
+const unit=s=>s.cost!=null?s.cost:(db.costs[s.p.toLowerCase()]!=null?db.costs[s.p.toLowerCase()]:null);
+const same=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
+const bal=c=>db.sales.filter(s=>s.st==="u"&&same(s.c,c)).reduce((a,s)=>a+s.a,0)-db.pays.filter(p=>same(p.c,c)).reduce((a,p)=>a+p.a,0);
+const names=()=>[...new Set([...db.sales,...db.pays].map(x=>x.c).filter(Boolean))];
+function calc(a,b){let rev=0,gp=0,unk=0,n=0;
+db.sales.filter(s=>s.t>=a&&s.t<b).forEach(s=>{rev+=s.a;const u=unit(s);if(u==null){unk+=s.a;n++}else gp+=s.a-u*s.q});
+const ex=db.exp.filter(e=>e.t>=a&&e.t<b).reduce((x,e)=>x+e.a,0);return{rev,gp,unk,n,ex,net:gp-ex}}
+function audit(act,e){db.audit.push({t:Date.now(),act,e})}
+
+function vGoal(){const n=new Date(),Y=n.getFullYear(),M=n.getMonth(),ms=+new Date(Y,M,1),me=+new Date(Y,M+1,1),pm=+new Date(Y,M-1,1),
+dim=new Date(Y,M+1,0).getDate(),day=n.getDate(),left=dim-day,tg=db.target,m=calc(ms,me),p=calc(pm,ms),
+dt=tg/dim,avg=m.net/day,fc=avg*dim,due=dt*day,diff=m.net-due,pct=tg?Math.max(0,m.net/tg*100):0,two=m.net+p.net;
+const d=Array(dim).fill(0),bp={};
+db.sales.filter(s=>s.t>=ms&&s.t<me).forEach(s=>{const u=unit(s);if(u!=null){d[new Date(s.t).getDate()-1]+=s.a-u*s.q;const k=s.p.toLowerCase();bp[k]=(bp[k]||0)+s.a-u*s.q}});
+db.exp.filter(e=>e.t>=ms&&e.t<me).forEach(e=>d[new Date(e.t).getDate()-1]-=e.a);
+const mx=Math.max(1,...d.map(Math.abs)),best=Object.entries(bp).sort((a,b)=>b[1]-a[1])[0],
+cash=db.sales.filter(s=>same(s.p,"cash"));
+MC=[...new Set(db.sales.filter(s=>unit(s)==null&&!same(s.p,"cash")).map(s=>s.p.toLowerCase()))].slice(0,8);
+return`<h1>My business goal</h1><div class="m">Net profit this month, target ${fmt(tg)}</div><div class="big ${m.net<0?"bad":""}">${fmt(m.net)}</div>
+<div class="bar"><i style="width:${Math.min(100,pct)}%"></i><b style="left:${Math.min(99,due/tg*100)}%"></b></div>
+<div class="row m"><span>${pct.toFixed(1)}% done</span><span>gold line = where you should be today</span></div>
+<div class="card ${diff<0?"warn":""}"><b class="${diff<0?"bad":"ok"}">${diff<0?"Behind":"Ahead"} by ${fmt(Math.abs(diff))}</b><div class="m">Target so far ${fmt(due)}, actual ${fmt(m.net)}. ${left} days left.</div></div>
+${m.n?`<div class="card warn"><b>Profit is incomplete</b><div class="m">${m.n} sales (${fmt(m.unk)}) have no cost. Their profit is unknown, not zero, so the real net is probably higher. Add costs below.</div></div>`:""}
+<div class="g2"><div class="card"><div class="m">Remaining</div><b>${fmt(Math.max(0,tg-m.net))}</b></div><div class="card"><div class="m">Daily target</div><b>${fmt(dt)}</b></div>
+<div class="card"><div class="m">Average per day</div><b>${fmt(avg)}</b></div><div class="card"><div class="m">Forecast (estimate)</div><b>${fmt(fc)}</b></div>
+<div class="card"><div class="m">Two months</div><b>${fmt(two)}</b><div class="m">of ${fmt(tg*2)}</div></div><div class="card"><div class="m">Best item</div><b>${best?esc(best[0])+" "+fmt(best[1]):"none yet"}</b></div></div>
+<h2>Profit by day</h2><div class="card"><div class="days">${d.map(v=>`<i class="${v<0?"n":""}" style="height:${Math.abs(v)/mx*100}%"></i>`).join("")}</div><div class="row m"><span>1</span><span>${dim}</span></div></div>
+<div class="card"><div class="row"><span class="m">Sales revenue</span><b>${fmt(m.rev)}</b></div><div class="row"><span class="m">Known gross profit</span><b>${fmt(m.gp)}</b></div><div class="row"><span class="m">Expenses</span><b>${fmt(m.ex)}</b></div><div class="row"><span class="m">Customers owe you</span><b>${fmt(names().reduce((a,c)=>a+Math.max(0,bal(c)),0))}</b></div></div>
+${cash.length?`<div class="card warn"><b>${cash.length} entries are named “cash” (${fmt(cash.reduce((a,s)=>a+s.a,0))})</b><div class="m">Are they loans or advances, not sales? They are left out of profit until you decide. Change the item name on a sale to fix it.</div></div>`:""}
+<h2>Add missing costs</h2><div class="card">${MC.length?MC.map((k,i)=>`<div class="row"><span>${esc(k)}</span><input style="width:120px" type="number" inputmode="decimal" placeholder="Cost each" onchange="setCost(${i},this.value)"></div>`).join(""):'<span class="m">Every item has a cost.</span>'}</div>
+<h2>Change target</h2><input type="number" inputmode="numeric" value="${tg}" onchange="db.target=Math.max(1,+this.value||1);save();draw()">`}
+function setCost(i,v){if(+v>0){db.costs[MC[i]]=+v;audit("cost",{k:MC[i],v:+v});save();draw();toast("Cost saved")}}
+
+function vSell(){const rows=[...db.sales.map(x=>({...x,k:"sales"})),...db.pays.map(x=>({...x,k:"pays"}))].sort((a,b)=>b.t-a.t).slice(0,15);
+return`<h1>New sale</h1><input id="c" placeholder="Customer (blank = cash sale)" list="cl"><datalist id="cl">${names().map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+<input id="p" placeholder="Item" oninput="$('#co').value=db.costs[this.value.trim().toLowerCase()]??''"><div class="g2"><input id="q" type="number" inputmode="numeric" placeholder="Qty" value="1"><input id="n" type="number" inputmode="decimal" placeholder="Price each"></div>
+<input id="co" type="number" inputmode="decimal" placeholder="Your cost each (leave blank if unknown)"><select id="st"><option value="u">Udhaar</option><option value="p">Paid</option></select><button class="p" onclick="sell()">Save sale</button>
+<h1 style="margin-top:22px">Payment received</h1><input id="pc" placeholder="Customer" list="cl"><input id="pa" type="number" inputmode="decimal" placeholder="Amount"><button class="p" onclick="pay()">Save payment</button>
+<h2>Recent</h2>${rows.map(x=>`<div class="card row"><div><b>${x.p!==undefined?esc(x.q+" × "+x.p):"Payment"}</b><div class="m">${esc(x.c||"Cash")} · ${new Date(x.t).toLocaleDateString()}${x.st==="u"?" · udhaar":""}${x.p!==undefined&&unit(x)==null?" · cost unknown":""}</div></div><div><b>${fmt(x.a)}</b><button class="x" onclick="edit('${x.k}',${x.id})">✎</button><button class="x" onclick="del('${x.k}',${x.id})">✕</button></div></div>`).join("")||'<div class="card m">No entries yet.</div>'}`}
+function sell(){const c=$("#c").value.trim(),p=$("#p").value.trim(),q=+$("#q").value||1,n=+$("#n").value,co=$("#co").value;
+if(!p||!(n>0))return toast("Enter an item and price");const k=p.toLowerCase(),cost=co!==""?+co:(db.costs[k]!=null?db.costs[k]:null);
+db.sales.push({id:uid(),t:Date.now(),c,p,q,a:q*n,cost,st:c&&$("#st").value==="u"?"u":"p"});if(co!=="")db.costs[k]=+co;save();toast(cost==null?"Saved. Cost unknown":"Saved");draw()}
+function pay(){const c=$("#pc").value.trim(),a=+$("#pa").value;if(!c||!(a>0))return toast("Enter customer and amount");db.pays.push({id:uid(),t:Date.now(),c,a});save();toast("Payment saved");draw()}
+function edit(k,id){const e=db[k].find(x=>x.id===id);if(!e)return;const v=prompt("New total amount (Rs)",e.a);if(v===null||!(+v>0))return;audit("edit",{k,id,from:e.a,to:+v});e.a=+v;save();draw()}
+function del(k,id){const e=db[k].find(x=>x.id===id);if(!e||!confirm("Delete this entry? It is kept in the trash and audit log."))return;audit("delete",{k,e});db.trash.push({t:Date.now(),k,e});db[k]=db[k].filter(x=>x.id!==id);save();draw();toast("Deleted")}
+
+const EK=["Rent","Electricity","Salary","Tea","Transport","Parts and direct","Other"];
+function vSpend(){return`<h1>Expense</h1><select id="ek">${EK.map(k=>`<option>${k}</option>`).join("")}</select><input id="en" placeholder="Note (optional)"><input id="ea" type="number" inputmode="decimal" placeholder="Amount"><select id="em"><option>Cash</option><option>Bank</option></select><button class="p" onclick="addExp()">Save expense</button>
+<h2>Recent</h2>${db.exp.slice().sort((a,b)=>b.t-a.t).slice(0,15).map(e=>`<div class="card row"><div><b>${esc(e.k)}</b><div class="m">${esc(e.n||"")} ${e.m||""} · ${new Date(e.t).toLocaleDateString()}</div></div><div><b>${fmt(e.a)}</b><button class="x" onclick="del('exp',${e.id})">✕</button></div></div>`).join("")||'<div class="card m">No expenses yet.</div>'}`}
+function addExp(){const a=+$("#ea").value;if(!(a>0))return toast("Enter an amount");db.exp.push({id:uid(),t:Date.now(),k:$("#ek").value,n:$("#en").value.trim(),a,m:$("#em").value});save();toast("Expense saved");draw()}
+
+function vCar(){const inn=db.car.filter(x=>x.d==="in").reduce((a,x)=>a+x.a,0),out=db.car.filter(x=>x.d==="out").reduce((a,x)=>a+x.a,0),sv=inn-out,tg=db.carTarget,net=calc(0,1e15),
+el=Math.max(0,net.net-db.reserve-sv),owed=names().reduce((a,c)=>a+Math.max(0,bal(c)),0);
+return`<h1>Project car fund</h1><div class="big">${fmt(sv)}</div><div class="bar"><i style="width:${tg?Math.min(100,Math.max(0,sv/tg*100)):0}%"></i></div><div class="row m"><span>${tg?(sv/tg*100).toFixed(1)+"% of "+fmt(tg):"No target set"}</span><span>${tg?fmt(Math.max(0,tg-sv))+" to go":""}</span></div>
+<div class="card warn"><b>Safe to transfer: ${fmt(el)}</b><div class="m">Known net profit ${fmt(net.net)}, minus your reserve ${fmt(db.reserve)}, minus what is already saved. Profit is not cash: customers still owe you ${fmt(owed)}, and ${net.n} sales have unknown cost${net.n?", so this is a cautious figure":""}. Keep stock money and supplier payments safe first.</div></div>
+<div class="g2"><div><div class="m">Car target (Rs)</div><input type="number" inputmode="numeric" value="${tg||""}" onchange="db.carTarget=Math.max(0,+this.value||0);save();draw()"></div><div><div class="m">Reserve to protect (Rs)</div><input type="number" inputmode="numeric" value="${db.reserve||""}" onchange="db.reserve=Math.max(0,+this.value||0);save();draw()"></div></div>
+<input id="ca" type="number" inputmode="decimal" placeholder="Amount"><input id="cn" placeholder="Reason (needed for withdrawals)"><div class="g2"><button class="p" onclick="carMove('in')">Transfer in</button><button class="p" style="background:var(--c2);color:var(--ink)" onclick="carMove('out')">Withdraw</button></div>
+<h2>History</h2>${db.car.slice().sort((a,b)=>b.t-a.t).slice(0,15).map(x=>`<div class="card row"><div><b>${x.d==="in"?"Transferred in":"Withdrawn"}</b><div class="m">${esc(x.n||"")} · ${new Date(x.t).toLocaleDateString()}</div></div><b class="${x.d==="in"?"ok":"bad"}">${x.d==="in"?"+":"−"}${fmt(x.a)}</b></div>`).join("")||'<div class="card m">Nothing yet.</div>'}`}
+function carMove(d){const a=+$("#ca").value,n=$("#cn").value.trim();if(!(a>0))return toast("Enter an amount");if(d==="out"&&!n)return toast("Add a reason for the withdrawal");
+const inn=db.car.filter(x=>x.d==="in").reduce((s,x)=>s+x.a,0),out=db.car.filter(x=>x.d==="out").reduce((s,x)=>s+x.a,0),el=Math.max(0,calc(0,1e15).net-db.reserve-(inn-out));
+if(d==="in"&&a>el&&!confirm("This is more than the safe amount ("+fmt(el)+"). Transfer anyway?"))return;if(d==="out"&&a>inn-out)return toast("More than the car fund holds");
+db.car.push({id:uid(),t:Date.now(),d,a,n});save();toast("Saved");draw()}
+
+function vData(){let r=null;try{r=JSON.parse(localStorage.getItem("hisab3"))}catch(e){}
+return`<h1>Your data</h1><div class="card"><b>Bring in records from the current app</b><div class="m">${r&&r.sales?r.sales.length+" sales and "+(r.pays||[]).length+" payments found. Importing copies them here and never changes the old app. A safety copy is saved first.":"No records from the current app were found in this browser. Open this page from the same address as your app."}</div>${r&&r.sales?'<button class="p" onclick="imp()">Import</button>':""}</div>
+<div class="card"><b>Backup</b><div class="m">Everything is included: sales, payments, costs, expenses, car fund, trash and the audit log.</div><div class="g2" style="margin-top:8px"><button onclick="dl()">Save JSON</button><button onclick="csv()">Save sales CSV</button></div></div>
+<div class="card"><b>Restore</b><div class="m">Shows what is inside before anything is replaced.</div><input type="file" accept=".json" onchange="rest(this)"></div>
+<div class="m">${db.sales.length} sales · ${db.pays.length} payments · ${db.exp.length} expenses · ${db.audit.length} audit entries. Saved on this phone only. Cloud sync, repairs, used phones and stock are not built yet.</div>`}
+function imp(){let r;try{r=JSON.parse(localStorage.getItem("hisab3"))}catch(e){return}if(!r||!r.sales)return;
+const a=new Set(db.sales.map(x=>x.id)),b=new Set(db.pays.map(x=>x.id)),ns=r.sales.filter(x=>!a.has(x.id)),np=(r.pays||[]).filter(x=>!b.has(x.id));
+if(!confirm("Import "+ns.length+" new sales and "+np.length+" new payments?"))return;
+try{localStorage.setItem(K+"-before-import-"+Date.now(),JSON.stringify(db))}catch(e){return alert("No room for the safety copy. Nothing was imported.")}
+db.sales.push(...ns);db.pays.push(...np);for(const k in r.costs||{})if(db.costs[k]==null)db.costs[k]=r.costs[k];
+const e=new Set(db.exp.map(x=>x.id));(r.exp||[]).filter(x=>!e.has(x.id)).forEach(x=>db.exp.push({id:x.id,t:x.t,k:x.k||"Other",n:"",a:x.a,m:"Cash"}));
+db.trash.push(...(r.trash||[]).map(x=>({t:x.t,k:x.s?"sales":"pays",e:x.e})));audit("import",{sales:ns.length,pays:np.length});save();[...db.sales,...db.pays].forEach(x=>{if(x.id>last)last=x.id});toast("Imported");draw()}
+function dl(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="hisab-v2-"+new Date().toISOString().slice(0,10)+".json";a.click()}
+function csv(){const q=x=>'"'+String(x).replace(/"/g,'""')+'"',t="Date,Customer,Item,Qty,Total,Cost each,Status\n"+db.sales.map(s=>[new Date(s.t).toISOString().slice(0,10),s.c,s.p,s.q,s.a,unit(s)==null?"unknown":unit(s),s.st==="u"?"Udhaar":"Paid"].map(q).join(",")).join("\n"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="hisab-sales.csv";a.click()}
+function rest(i){const f=i.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!Array.isArray(o.sales))throw 0;
+if(!confirm("This backup has "+o.sales.length+" sales, "+(o.pays||[]).length+" payments, "+(o.exp||[]).length+" expenses. Replace what is on this phone? A safety copy is saved first."))return;
+localStorage.setItem(K+"-before-restore-"+Date.now(),JSON.stringify(db));localStorage.setItem(K,JSON.stringify(o));load();toast("Restored");draw()}catch(e){toast("That is not a valid backup")}})}
+
+const T=[["goal","Goal"],["sell","Sell"],["spend","Spend"],["car","Car"],["data","Data"]];
+function go(t){tab=t;draw();scrollTo(0,0)}
+function draw(){$("#n").innerHTML=T.map(x=>`<button class="${tab===x[0]?"on":""}" onclick="go('${x[0]}')">${x[1]}</button>`).join("");$("#v").innerHTML=({goal:vGoal,sell:vSell,spend:vSpend,car:vCar,data:vData})[tab]()}
+load();draw();
+</script></body></html>
